@@ -50,14 +50,19 @@ public class VariableTableView extends JPanel {
 
         JMenuItem removeItem = new JMenuItem("Remove row");
         JMenuItem insertItem = new JMenuItem("Insert into expression");
+        JMenuItem moveUpItem = new JMenuItem("Move up");
+        JMenuItem moveDownItem = new JMenuItem("Move down");
         popup.add(removeItem);
         popup.add(insertItem);
+        popup.addSeparator();
+        popup.add(moveUpItem);
+        popup.add(moveDownItem);
 
         //first click and hold allows for row dragging
         table.addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseDragged(MouseEvent e) {
-                if (!filterActive() && table.getSelectedRow() >= 0) {
+                if (!orderChanged() && table.getSelectedRow() >= 0) {
                     table.getTransferHandler().exportAsDrag(table, e, TransferHandler.MOVE);
                 }
             }
@@ -70,6 +75,10 @@ public class VariableTableView extends JPanel {
                 int row = table.rowAtPoint(e.getPoint());
 
                 if(e.getButton() == MouseEvent.BUTTON3){
+                    //rows can only be reordered while the table shows them in their real order
+                    boolean reorderable = row >= 0 && !orderChanged();
+                    moveUpItem.setEnabled(reorderable && row > 0);
+                    moveDownItem.setEnabled(reorderable && row < table.getRowCount() - 1);
                     popup.show(table, e.getX(),e.getY());
                     table.getSelectionModel().setSelectionInterval(row, row);
                 }
@@ -99,6 +108,20 @@ public class VariableTableView extends JPanel {
                 if (listener!=null){
                     listener.getExpressionText(row);
                 }
+            }
+        });
+
+        //moves are in the list's index space before the move, like a drop location
+        moveUpItem.addActionListener(e -> {
+            int row = table.getSelectedRow();
+            if (listener != null && row > 0) {
+                listener.rowMoved(row, row - 1);
+            }
+        });
+        moveDownItem.addActionListener(e -> {
+            int row = table.getSelectedRow();
+            if (listener != null && row >= 0 && row < table.getRowCount() - 1) {
+                listener.rowMoved(row, row + 2);
             }
         });
 
@@ -173,8 +196,9 @@ public class VariableTableView extends JPanel {
         }
     }
 
-    private boolean filterActive() {
-        return sorter != null && sorter.getRowFilter() != null;
+    //True while the search bar filters rows or a column header sorts them: view rows then aren't model rows
+    private boolean orderChanged() {
+        return sorter != null && (sorter.getRowFilter() != null || !sorter.getSortKeys().isEmpty());
     }
 
     private class InvalidRowRenderer extends DefaultTableCellRenderer {
@@ -194,7 +218,7 @@ public class VariableTableView extends JPanel {
 
 
     /**
-     * Row reordering is only enabled while the search bar's filter is inactive — filtered means the
+     * Row reordering is only enabled while the search bar's filter and column sorting are inactive — otherwise the
      * view's row order no longer matches the model's, so a drop location wouldn't mean what it looks like.
      */
     private class RowReorderHandler extends TransferHandler {
@@ -202,7 +226,7 @@ public class VariableTableView extends JPanel {
 
         @Override
         public int getSourceActions(JComponent c) {
-            return filterActive() ? TransferHandler.NONE : TransferHandler.MOVE;
+            return orderChanged() ? TransferHandler.NONE : TransferHandler.MOVE;
         }
 
         @Override
@@ -213,7 +237,7 @@ public class VariableTableView extends JPanel {
 
         @Override
         public boolean canImport(TransferSupport support) {
-            return !filterActive() && support.isDrop() && support.isDataFlavorSupported(ROW_INDEX_FLAVOR);
+            return !orderChanged() && support.isDrop() && support.isDataFlavorSupported(ROW_INDEX_FLAVOR);
         }
 
         @Override
